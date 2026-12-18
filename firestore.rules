@@ -1,0 +1,56 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function role() {
+      return request.auth.token.role;
+    }
+
+    function isOwner() {
+      return isSignedIn() && role() == 'OWNER';
+    }
+
+    function isStaff() {
+      return isSignedIn() && (role() == 'OWNER' || role() == 'MANAGER' || role() == 'CASHIER');
+    }
+
+    // Customers can only read their own profile, bills, and coupons.
+    // All financial, payment, reward, and coupon state mutations MUST happen server-side via Admin SDK.
+    match /customers/{customerId} {
+      allow read: if isStaff() || (isSignedIn() && request.auth.uid == customerId);
+      allow write: if false;
+    }
+
+    match /bills/{billId} {
+      allow read: if isStaff() || (isSignedIn() && resource.data.customerId == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /coupons/{couponId} {
+      allow read: if isStaff() || (isSignedIn() && resource.data.customerId == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /payments/{paymentId} {
+      allow read: if isStaff() || (isSignedIn() && resource.data.customerId == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /reward_rules/{ruleId} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
+    match /audit_logs/{logId} {
+      allow read: if isOwner();
+      allow write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
